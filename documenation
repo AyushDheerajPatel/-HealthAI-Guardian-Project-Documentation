@@ -1,0 +1,97 @@
+# HealthAI Guardian — Project Documentation
+
+## Project Overview
+
+HealthAI Guardian is a small application for Alzheimer/cognitive screening. It includes:
+- A FastAPI backend (`alz-backend`) that loads a pre-trained ML model (pickle artifacts) to classify cognitive status and uses Google Gemini (Generative AI) to generate and auto-score MMSE self-tests.
+- A React frontend (`cognitive-ui`) that provides a multi-step UI for entering demographics, performing MMSE (assistant or AI self-test), computing CDR (Clinical Dementia Rating), and submitting data to the backend for prediction and recommendations.
+
+## Repository Layout (important files)
+- `alz-backend/` — backend code and model artifacts:
+	- `main.py` — FastAPI application exposing `/`, `/predict`, `/selftest`, `/score-self-mmse` endpoints.
+	- `alz_cognitive_model.pkl`, `scaler.pkl`, `label_encoder.pkl` — trained model artifacts loaded with `joblib`.
+- `cognitive-ui/` — React app (Create React App):
+	- `src/App.js` — main UI and logic for MMSE/CDR flow and submission to backend.
+	- `package.json` — frontend dependencies and scripts.
+- `documenation` — this file (project documentation). Note: filename is misspelled; consider renaming to `documentation.md`.
+
+## Backend (`alz-backend/main.py`) — key points
+- Uses `FastAPI` for API endpoints and `pydantic` to validate input.
+- Loads model artifacts with `joblib` and uses a `scaler` to preprocess inputs before `predict_proba`.
+- Integrates with Google Gemini via `google.generativeai` to:
+	- Generate an MMSE self-test JSON (`GET /selftest`).
+	- Auto-score MMSE answers (`POST /score-self-mmse`).
+- Returns prediction, class probabilities, a simple risk level mapping, and a recommendation string via `POST /predict`.
+
+Security & operational risks observed in backend:
+- A Google API key was found in the code (hard-coded). This is a critical security risk — remove immediately and use environment variables (e.g., `GENAI_API_KEY`) or a secrets manager.
+- CORS is configured with `allow_origins=["*"]` — acceptable for local dev but unsafe for production.
+- The app trusts AI outputs as valid JSON; AI responses can be malformed. Add robust validation and safe fallbacks.
+- Model artifacts are pickles — loading untrusted pickles is unsafe. Ensure artifacts are trusted and stored securely.
+
+## Frontend (`cognitive-ui/src/App.js`) — key points
+- Multi-step flow: basic details → choose MMSE mode (self or assistant) → MMSE → CDR → submit → results.
+- MMSE modes:
+	- Assistant: checkbox-based scoring (manual clinician scoring).
+	- Self: fetch AI-generated MMSE JSON, collect text answers, send Q/A to backend for AI scoring.
+- CDR: six domains rated (0, 0.5, 1, 2, 3); average computed as global CDR.
+- Submits `{ age, educ, ses, mmse, cdr }` to `http://127.0.0.1:8000/predict` (hard-coded local backend URL).
+
+Frontend issues and suggestions:
+- Inputs for `age` and `education` are plain text — add `type="number"`, min/max and inline validation to avoid NaNs.
+- Hard-coded backend URLs limit deployment flexibility — consider an environment-based base URL.
+- Improve error handling and add loading indicators for AI calls.
+
+## How data flows (summary)
+1. User completes MMSE (assistant checkboxes or AI self-test answered).
+2. Frontend computes MMSE score (or requests AI scoring) and computes CDR average.
+3. Frontend posts features to backend `/predict`.
+4. Backend scales input, runs ML model, returns predicted class, probabilities, risk level, and recommendation.
+5. Frontend displays results and interpretations.
+
+## How to run (local development, Windows PowerShell)
+
+Backend (Python / FastAPI):
+```powershell
+# create & activate venv
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# install dependencies (example list)
+pip install fastapi uvicorn joblib numpy google-generativeai pydantic
+
+# start server from inside alz-backend/ (where main.py is located)
+uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+
+Frontend (React):
+```powershell
+cd cognitive-ui
+npm install
+npm start
+```
+
+The React dev server typically runs at `http://localhost:3000` and the backend at `http://127.0.0.1:8000` for local testing.
+
+## Security, privacy & compliance notes
+- Remove hard-coded API keys from source. Use environment variables (e.g., read `GENAI_API_KEY` with `os.environ`).
+- Use HTTPS and authentication in any public deployment. Consider audit logging and access controls if health data is stored or transmitted.
+- Ensure compliance with local regulations (e.g., HIPAA, GDPR) for handling PHI/PII.
+
+## Recommended next steps (prioritized)
+1. Replace the hard-coded Gemini API key with environment variable usage and add a `.env.example` file.
+2. Add a `requirements.txt` for backend dependency reproducibility.
+3. Harden Gemini response parsing with schema validation and fallbacks.
+4. Add basic logging and error tracking on the backend.
+5. Improve frontend validation, replace hard-coded backend URLs with env-based config, and add loading/error states.
+
+## Optional improvements
+- Add unit tests for backend endpoints (mock model and AI calls).
+- Provide a Dockerfile for both frontend and backend for reproducible deployments.
+- Create a short `README.md` at the project root summarizing setup, env vars, and security notes.
+
+---
+Generated and saved to this file on request. If you'd like, I can:
+- Patch `main.py` to read the Gemini key from an environment variable and add a `.env.example` and `requirements.txt` now.
+- Rename `documenation` to `documentation.md` and update repo references.
+
